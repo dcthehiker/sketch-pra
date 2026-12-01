@@ -643,6 +643,7 @@ button, input, select {
 
 .player-timer-pill {
   text-align: right;
+  margin-left: auto;
 }
 
 .player-timer-pill.small .timer-clock { font-size: 1.1rem; }

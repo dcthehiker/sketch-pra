@@ -61,6 +61,11 @@
       history: [],        // array of library items shown in this session
       historyCursor: -1,
       timerId: null,
+      sessionId: 0,
+      poseEndAt: 0,
+      remainingMs: 0,
+      lastWarnedSec: null,
+      isTransitioning: false,
       wakeLockSentinel: null
     },
 
@@ -683,8 +688,12 @@
 
     window.AppAudio.unlock();
     const p = state.player;
+    stopPlayerTicker();
+    window.AppAudio.stopAll();
+    const sid = ++p.sessionId;
     p.active = true;
     p.paused = false;
+    p.isTransitioning = false;
     p.toolbarHidden = false;
     p.segments = buildSessionSegments();
     p.segIdx = 0;
@@ -701,12 +710,26 @@
 
     if (state.settings.wakeLock && "wakeLock" in navigator) {
       try {
-        p.wakeLockSentinel = await navigator.wakeLock.request("screen");
+        const sentinel = await navigator.wakeLock.request("screen");
+        if (!p.active || p.sessionId !== sid) {
+          sentinel.release().catch(() => {});
+          return;
+        }
+        p.wakeLockSentinel = sentinel;
       } catch (_) {}
     }
 
     await enterCurrentSegmentPose(true);
+    if (!p.active || p.sessionId !== sid) return;
     startPlayerTicker();
+  }
+
+  function resetPoseTimer(durationSec) {
+    const p = state.player;
+    p.remainingSec = durationSec;
+    p.remainingMs = durationSec * 1000;
+    p.poseEndAt = Date.now() + p.remainingMs;
+    p.lastWarnedSec = null;
   }
 
   function nextPoolImage() {
@@ -723,18 +746,19 @@
 
   async function enterCurrentSegmentPose(isInitial = false) {
     const p = state.player;
+    const sid = p.sessionId;
     const seg = p.segments[p.segIdx];
     if (!seg) {
       finishSession();
       return;
     }
 
-    p.remainingSec = seg.duration;
+    resetPoseTimer(seg.duration);
 
     if (seg.type === "break") {
       $("player-img").classList.add("hidden");
       $("player-break-screen").classList.remove("hidden");
-      $("player-credit").textContent = "Class Break";
+      setPlayerCredit("Class Break");
       if (!isInitial && state.settings.soundSwitchMode !== "off") {
         window.AppAudio.playBreakChime();
       }
@@ -743,8 +767,10 @@
       $("player-img").classList.remove("hidden");
       const item = nextPoolImage();
       const url = await ensureItemUrl(item);
+      if (!p.active || p.sessionId !== sid) return;
       $("player-img").src = url;
-      $("player-credit").textContent = item.credit ? `Photo by ${item.credit}` : `File: ${item.name}`;
+      setPlayerCredit(item.credit ? `Photo by ${item.credit}` : "");
+      resetPoseTimer(seg.duration);
 
       if (!isInitial) {
         const mode = state.settings.soundSwitchMode;
@@ -754,6 +780,17 @@
       }
     }
     renderPlayerHUD();
+  }
+
+  function setPlayerCredit(text) {
+    const el = $("player-credit");
+    if (text) {
+      el.textContent = text;
+      el.classList.remove("hidden");
+    } else {
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
   }
 
   function renderPlayerHUD() {
@@ -781,20 +818,31 @@
     stopPlayerTicker();
     state.player.timerId = setInterval(() => {
       const p = state.player;
-      if (!p.active || p.paused) return;
+      if (!p.active || p.paused || p.isTransitioning) return;
 
-      p.remainingSec -= 1;
+      const secLeft = Math.max(0, Math.ceil((p.poseEndAt - Date.now()) / 1000));
+      if (secLeft === p.remainingSec) return;
+
+      p.remainingSec = secLeft;
       const seg = p.segments[p.segIdx];
-      if (seg && seg.type === "pose" && state.settings.soundWarning && p.remainingSec > 0 && p.remainingSec <= 5) {
+      if (
+        seg &&
+        seg.type === "pose" &&
+        state.settings.soundWarning &&
+        secLeft > 0 &&
+        secLeft <= 5 &&
+        p.lastWarnedSec !== secLeft
+      ) {
+        p.lastWarnedSec = secLeft;
         window.AppAudio.playWarningTick();
       }
 
-      if (p.remainingSec <= 0) {
+      if (secLeft <= 0) {
         advanceToNextPose();
       } else {
         renderPlayerHUD();
       }
-    }, 1000);
+    }, 200);
   }
 
   function stopPlayerTicker() {
@@ -806,56 +854,100 @@
 
   async function advanceToNextPose() {
     const p = state.player;
-    const seg = p.segments[p.segIdx];
-    if (!seg) return finishSession();
+    if (!p.active || p.isTransitioning) return;
+    p.isTransitioning = true;
+    const sid = p.sessionId;
+    try {
+      const seg = p.segments[p.segIdx];
+      if (!seg) return finishSession();
 
-    // 若之前在回看历史图片，先往前走历史
-    if (p.historyCursor < p.history.length - 1 && seg.type === "pose") {
-      p.historyCursor += 1;
-      const item = p.history[p.historyCursor];
-      $("player-img").src = await ensureItemUrl(item);
-      $("player-credit").textContent = item.credit ? `Photo by ${item.credit}` : `File: ${item.name}`;
-      p.remainingSec = seg.duration;
-      renderPlayerHUD();
-      return;
-    }
+      // 若之前在回看历史图片，先往前走历史
+      if (p.historyCursor < p.history.length - 1 && seg.type === "pose") {
+        p.historyCursor += 1;
+        const item = p.history[p.historyCursor];
+        const url = await ensureItemUrl(item);
+        if (!p.active || p.sessionId !== sid) return;
+        $("player-img").src = url;
+        setPlayerCredit(item.credit ? `Photo by ${item.credit}` : "");
+        resetPoseTimer(seg.duration);
+        renderPlayerHUD();
+        return;
+      }
 
-    p.poseInSegIdx += 1;
-    if (p.poseInSegIdx >= seg.count) {
-      p.segIdx += 1;
-      p.poseInSegIdx = 0;
+      p.poseInSegIdx += 1;
+      if (p.poseInSegIdx >= seg.count) {
+        p.segIdx += 1;
+        p.poseInSegIdx = 0;
+      }
+      await enterCurrentSegmentPose(false);
+    } finally {
+      if (p.sessionId === sid) {
+        p.isTransitioning = false;
+      }
     }
-    await enterCurrentSegmentPose(false);
   }
 
   async function goPrevImage() {
     const p = state.player;
+    if (!p.active || p.isTransitioning) return;
     const seg = p.segments[p.segIdx];
     if (!seg || seg.type === "break") return;
     if (p.historyCursor > 0) {
-      p.historyCursor -= 1;
-      const item = p.history[p.historyCursor];
-      $("player-img").src = await ensureItemUrl(item);
-      $("player-credit").textContent = item.credit ? `Photo by ${item.credit}` : `File: ${item.name}`;
-      p.remainingSec = seg.duration;
-      renderPlayerHUD();
+      p.isTransitioning = true;
+      const sid = p.sessionId;
+      try {
+        p.historyCursor -= 1;
+        const item = p.history[p.historyCursor];
+        const url = await ensureItemUrl(item);
+        if (!p.active || p.sessionId !== sid) return;
+        $("player-img").src = url;
+        setPlayerCredit(item.credit ? `Photo by ${item.credit}` : "");
+        resetPoseTimer(seg.duration);
+        renderPlayerHUD();
+      } finally {
+        if (p.sessionId === sid) {
+          p.isTransitioning = false;
+        }
+      }
     }
   }
 
   async function goNextSegment() {
     const p = state.player;
-    if (p.segIdx < p.segments.length - 1) {
-      p.segIdx += 1;
-      p.poseInSegIdx = 0;
-      await enterCurrentSegmentPose(false);
-    } else {
-      finishSession();
+    if (!p.active || p.isTransitioning) return;
+    p.isTransitioning = true;
+    const sid = p.sessionId;
+    try {
+      if (p.segIdx < p.segments.length - 1) {
+        p.segIdx += 1;
+        p.poseInSegIdx = 0;
+        await enterCurrentSegmentPose(false);
+      } else {
+        finishSession();
+      }
+    } finally {
+      if (p.sessionId === sid) {
+        p.isTransitioning = false;
+      }
     }
   }
 
-  function togglePause() {
-    state.player.paused = !state.player.paused;
+  function setPlayerPaused(paused) {
+    const p = state.player;
+    if (p.paused === paused) return;
+    p.paused = paused;
+    if (paused) {
+      p.remainingMs = Math.max(0, p.poseEndAt - Date.now());
+      p.remainingSec = Math.max(0, Math.ceil(p.remainingMs / 1000));
+    } else {
+      const ms = typeof p.remainingMs === "number" ? p.remainingMs : p.remainingSec * 1000;
+      p.poseEndAt = Date.now() + ms;
+    }
     renderPlayerHUD();
+  }
+
+  function togglePause() {
+    setPlayerPaused(!state.player.paused);
   }
 
   function toggleToolbar(forceHide) {
@@ -866,15 +958,17 @@
   }
 
   function requestStopSession() {
-    state.player.paused = true;
-    renderPlayerHUD();
+    setPlayerPaused(true);
     $("modal-stop-confirm").classList.remove("hidden");
   }
 
   function finishSession() {
     const p = state.player;
     p.active = false;
+    p.isTransitioning = false;
+    p.sessionId += 1;
     stopPlayerTicker();
+    window.AppAudio.stopAll();
     if (p.wakeLockSentinel) {
       p.wakeLockSentinel.release().catch(() => {});
       p.wakeLockSentinel = null;
@@ -1424,8 +1518,7 @@
     $("btn-stop-session").addEventListener("click", requestStopSession);
     $("btn-stop-cancel").addEventListener("click", () => {
       $("modal-stop-confirm").classList.add("hidden");
-      state.player.paused = false;
-      renderPlayerHUD();
+      setPlayerPaused(false);
     });
     $("btn-stop-yes").addEventListener("click", finishSession);
     $("btn-close-summary").addEventListener("click", () => $("modal-summary").classList.add("hidden"));

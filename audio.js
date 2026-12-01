@@ -1,6 +1,7 @@
 // Web Audio API 提示音合成器（无需外部音频文件）
 window.AppAudio = (function () {
   let ctx = null;
+  const activeNodes = new Set();
 
   function ensureCtx() {
     if (!ctx) {
@@ -17,7 +18,9 @@ window.AppAudio = (function () {
 
   function playTone(freq, duration, startOffset = 0, gainPeak = 0.12, type = "sine") {
     const c = ensureCtx();
-    if (!c) return;
+    // 仅在 AudioContext 处于 running 状态时调度，避免 suspended 期间积压并在恢复时集中连响
+    if (!c || c.state !== "running") return;
+
     const now = c.currentTime + startOffset;
     const osc = c.createOscillator();
     const gain = c.createGain();
@@ -28,6 +31,17 @@ window.AppAudio = (function () {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(c.destination);
+
+    const entry = { osc, gain };
+    activeNodes.add(entry);
+    osc.onended = () => {
+      activeNodes.delete(entry);
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch (_) {}
+    };
+
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
@@ -35,6 +49,17 @@ window.AppAudio = (function () {
   return {
     unlock() {
       ensureCtx();
+    },
+    stopAll() {
+      activeNodes.forEach((entry) => {
+        try {
+          entry.osc.onended = null;
+          entry.osc.stop();
+          entry.osc.disconnect();
+          entry.gain.disconnect();
+        } catch (_) {}
+      });
+      activeNodes.clear();
     },
     playWarningTick() {
       playTone(880, 0.09, 0, 0.08, "triangle");
