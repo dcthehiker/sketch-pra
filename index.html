@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SketchPra · 本地人体速写练习台</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span>SketchPra</span>
+      <span class="brand-badge">本地离线版</span>
+    </div>
+    <nav class="nav-tabs" aria-label="主导航">
+      <button class="nav-tab active" data-tab="study">人体速写 (Figure Study)</button>
+      <button class="nav-tab" data-tab="library">图库与打标 (Library)</button>
+      <button class="nav-tab" data-tab="settings">辅助设置 (Settings)</button>
+    </nav>
+    <div class="header-status">
+      <span id="header-lib-status">未连接本地图库</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== 1. 人体速写 (Figure Study) ==================== -->
+    <section id="view-study">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:4px;">
+        <h1 class="page-title" style="margin:0;">Figure study · 人体速写练习</h1>
+        <button id="btn-quick-start" class="btn btn-primary" disabled title="直接复用上一次的筛选与计时配置开始练习">⚡ 快速开始 (复用上次配置)</button>
+      </div>
+      <p class="page-subtitle">按多维度筛选本地参考图，支持标准固定间隔与模拟线下标课的课堂模式。</p>
+
+      <!-- 筛选与定制 -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>1. 练习筛选与定制 (Customize your session)</span>
+          <span id="nudity-lock-badge" class="mini-badge hidden">已开启全局屏蔽裸体</span>
+        </h2>
+
+        <div class="section-label">着装与遮盖 (Cover and Clothing)</div>
+        <div class="btn-group" id="filter-clothing">
+          <button class="choice-btn active" data-val="all">ALL MODELS (全部)</button>
+          <button class="choice-btn" data-val="nude">ONLY NUDE (仅裸体)</button>
+          <button class="choice-btn" data-val="covered">ONLY COVERED (仅着装)</button>
+        </div>
+
+        <div class="section-label">性别特征 (Gender)</div>
+        <div class="btn-group" id="filter-gender">
+          <button class="choice-btn active" data-val="all">ALL GENDERS (全部)</button>
+          <button class="choice-btn" data-val="female">FEMALE READ (女性)</button>
+          <button class="choice-btn" data-val="male">MALE READ (男性)</button>
+          <button class="choice-btn" data-val="nonbinary">NON-BINARY (非二元/中性)</button>
+        </div>
+
+        <div class="section-label">年龄段 (Ages)</div>
+        <div class="switch-row" id="filter-ages">
+          <button class="choice-btn active" id="btn-age-all">ALL (全部)</button>
+          <label class="toggle-label"><input type="checkbox" value="baby" checked /> Baby (婴儿)</label>
+          <label class="toggle-label"><input type="checkbox" value="child" checked /> Child (儿童)</label>
+          <label class="toggle-label"><input type="checkbox" value="teen" checked /> Teen (青少年)</label>
+          <label class="toggle-label"><input type="checkbox" value="adult" checked /> Adult (成人)</label>
+        </div>
+
+        <div class="section-label">图片方向 (Image orientation)</div>
+        <div class="btn-group" id="filter-orientation">
+          <button class="choice-btn active" data-val="any">ANY (不限)</button>
+          <button class="choice-btn" data-val="portrait">PORTRAIT (竖屏)</button>
+          <button class="choice-btn" data-val="landscape">LANDSCAPE (横屏)</button>
+        </div>
+
+        <button type="button" id="btn-toggle-precision" class="accordion-btn">
+          <span>精细分类标签 (Precision categories) — 点击可设为「包含 / 排除」</span>
+          <span id="precision-arrow">展开 ▼</span>
+        </button>
+        <div id="precision-panel" class="precision-panel hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px; flex-wrap:wrap;">
+            <span class="setting-desc">单击标签：<b>蓝色=必须包含</b> → 再次点击：<b>红色=排除</b> → 再次点击：取消</span>
+            <button type="button" id="btn-clear-precision" class="btn btn-sm">清空精细标签</button>
+          </div>
+          <div id="precision-tag-cloud" class="tag-cloud"></div>
+        </div>
+      </div>
+
+      <!-- 双模式计时系统 -->
+      <div class="card">
+        <h2 class="card-title">2. 双模式计时系统 (Timing)</h2>
+        <div class="btn-group" id="timing-mode-switch" style="margin-bottom:18px;">
+          <button class="choice-btn active" data-mode="standard">STANDARD INTERVAL (标准间隔)</button>
+          <button class="choice-btn" data-mode="class">CLASS MODE (课堂模式)</button>
+        </div>
+
+        <!-- 标准间隔面板 -->
+        <div id="panel-standard-timing" class="timing-grid">
+          <div>
+            <div class="section-label" style="margin-top:0;">单张显示时长 (Display each image for...)</div>
+            <div style="display:flex; flex-direction:column; gap:8px;" id="standard-duration-radios">
+              <label class="toggle-label"><input type="radio" name="std-dur" value="30" checked /> 30 seconds (30秒)</label>
+              <label class="toggle-label"><input type="radio" name="std-dur" value="60" /> 60 seconds (1分钟)</label>
+              <label class="toggle-label"><input type="radio" name="std-dur" value="120" /> 2 minutes (2分钟)</label>
+              <label class="toggle-label"><input type="radio" name="std-dur" value="300" /> 5 minutes (5分钟)</label>
+              <label class="toggle-label"><input type="radio" name="std-dur" value="600" /> 10 minutes (10分钟)</label>
+              <label class="toggle-label">
+                <input type="radio" name="std-dur" value="custom" />
+                <span>Custom time (自定义):</span>
+                <input id="std-custom-val" type="number" min="5" max="7200" value="10" class="input-inline" style="width:76px;" />
+                <select id="std-custom-unit" class="select-input">
+                  <option value="1">秒</option>
+                  <option value="60">分钟</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label" style="margin-top:0;">本次练习张数 (Number of images)</div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <label class="toggle-label">
+                <input type="radio" name="std-count-mode" value="unlimited" checked /> Unlimited (无限循环)
+              </label>
+              <label class="toggle-label">
+                <input type="radio" name="std-count-mode" value="limited" />
+                <span>固定张数 (2–500):</span>
+                <input id="std-count-val" type="number" min="2" max="500" value="20" class="input-inline" style="width:82px;" />
+              </label>
+              <label class="toggle-label" style="margin-top:8px;">
+                <input id="opt-shuffle" type="checkbox" checked /> 随机打乱图片顺序 (Shuffle)
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 课堂模式面板 -->
+        <div id="panel-class-timing" class="hidden">
+          <p class="setting-desc" style="margin-top:0;">
+            课堂模式模拟真实写生课：先用短时速写热身，再逐步进入中长时深入刻画，长课自动穿插休息时间。
+          </p>
+          <div class="timing-grid">
+            <div>
+              <div class="section-label" style="margin-top:0;">选择课程预设或自定义</div>
+              <div id="class-preset-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+              <button type="button" id="btn-open-custom-class" class="btn btn-sm" style="margin-top:12px;">
+                + Create a new class structure (新建自定义课程)
+              </button>
+            </div>
+            <div class="class-details-box">
+              <div class="section-label" style="margin-top:0;">Class Details (课程分段明细)</div>
+              <ul id="class-details-list"></ul>
+              <div id="class-details-total" style="font-weight:700; margin-top:10px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 启动栏 -->
+        <div class="start-bar">
+          <div>
+            <span id="match-count-badge" class="match-badge">当前匹配图片：0 张</span>
+          </div>
+          <button id="btn-start-session" class="btn btn-primary btn-lg" disabled>START 开始练习</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 图库与分类打标后台 (Library & Tagger) ==================== -->
+    <section id="view-library" class="hidden">
+      <h1 class="page-title">图库管理与分类打标后台</h1>
+      <p class="page-subtitle">在本地文件夹中管理你的参考图，支持单张快标、批量打标、按目录自动识别标签及导出备份。</p>
+
+      <div class="card">
+        <div class="library-toolbar">
+          <button id="btn-reconnect-dir" class="btn btn-sm hidden">恢复仓库写入授权</button>
+          <button id="btn-pick-dir" class="btn btn-sm" title="本地开发时授权写入 images/ 与 manifest.json">授权本地仓库写入</button>
+          <label id="lbl-webkitdir" class="btn btn-sm" style="cursor:pointer;">
+            <span>只读导入文件夹</span>
+            <input id="input-webkitdir" type="file" webkitdirectory multiple accept="image/*" class="hidden" />
+          </label>
+          <span id="repo-write-badge" class="mini-badge hidden" style="color:var(--success); border-color:var(--success);">已连接可写仓库</span>
+          <button id="btn-open-compress" class="btn btn-primary btn-sm">+ 导入并压缩图片到 images/</button>
+          <button id="btn-sync-manifest" class="btn btn-success btn-sm" title="无需 Python，直接把当前图库与标签写入仓库根目录 manifest.json">同步生成 manifest.json</button>
+          <button id="btn-auto-tag-path" class="btn btn-sm" title="根据所在文件夹名称与关键词自动打标">按目录名自动打标</button>
+          <button id="btn-export-tags" class="btn btn-sm">导出标签 JSON</button>
+          <label class="btn btn-sm" style="cursor:pointer;">
+            <span>导入标签 JSON</span>
+            <input id="input-import-tags" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+
+        <div class="library-toolbar">
+          <select id="lib-filter-status" class="select-input">
+            <option value="all">全部图片</option>
+            <option value="untagged">仅看未打标</option>
+            <option value="recent">最近一次导入</option>
+          </select>
+          <select id="lib-filter-folder" class="select-input">
+            <option value="all">全部子目录</option>
+          </select>
+          <input id="lib-search" type="text" class="input-inline" placeholder="搜索文件名/标签/属性... 支持空格组合与 -排除 (如: -nude standing)" style="min-width:240px; flex:1;" />
+        </div>
+
+        <div class="library-toolbar" style="margin-bottom:12px;">
+          <button id="btn-select-all-visible" class="btn btn-sm">全选当前筛选</button>
+          <button id="btn-deselect-all" class="btn btn-sm">取消全选</button>
+          <span id="lib-count-info" class="setting-desc"></span>
+        </div>
+
+        <div class="tagger-layout">
+          <div>
+            <div id="library-grid" class="image-grid"></div>
+          </div>
+
+          <!-- 右侧批量打标面板 -->
+          <aside class="batch-panel">
+            <h3 style="margin:0 0 8px; font-size:1rem;">批量打标面板</h3>
+            <div id="batch-selected-count" class="setting-desc" style="margin-bottom:12px;">已选中 0 张图片</div>
+
+            <div class="section-label">追加精细标签 (Add Tags)</div>
+            <div style="display:flex; gap:6px; margin-bottom:8px;">
+              <input id="batch-custom-tag-input" type="text" class="input-inline" style="flex:1; min-width:0;" placeholder="输入新标签名..." />
+              <button id="btn-add-batch-custom-tag" type="button" class="btn btn-sm">+ 新增</button>
+            </div>
+            <div id="batch-tags-cloud" class="tag-cloud" style="max-height:190px; overflow-y:auto; padding:4px 0; margin-bottom:10px;"></div>
+
+            <div class="section-label">着装 (Clothing)</div>
+            <select id="batch-clothing" class="select-input" style="width:100%;">
+              <option value="">-- 保持不变 --</option>
+              <option value="covered">Covered (着装/遮盖)</option>
+              <option value="nude">Nude (裸体)</option>
+            </select>
+
+            <div class="section-label">性别 (Gender)</div>
+            <select id="batch-gender" class="select-input" style="width:100%;">
+              <option value="">-- 保持不变 --</option>
+              <option value="female">Female (女性)</option>
+              <option value="male">Male (男性)</option>
+              <option value="nonbinary">Non-binary (非二元)</option>
+            </select>
+
+            <div class="section-label">年龄段 (Age)</div>
+            <select id="batch-age" class="select-input" style="width:100%;">
+              <option value="">-- 保持不变 --</option>
+              <option value="adult">Adult (成人)</option>
+              <option value="teen">Teen (青少年)</option>
+              <option value="child">Child (儿童)</option>
+              <option value="baby">Baby (婴儿)</option>
+            </select>
+
+            <div class="section-label">摄影师 / 来源 (Credit)</div>
+            <input id="batch-credit" type="text" class="input-inline" style="width:100%;" placeholder="留空则保持不变" />
+
+            <div style="display:flex; gap:8px; margin-top:14px;">
+              <button id="btn-apply-batch" class="btn btn-primary" style="flex:1;" disabled>应用到选中图片</button>
+            </div>
+            <div id="sync-status-msg" class="setting-desc" style="margin-top:8px;"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 全局辅助设置 (Settings) ==================== -->
+    <section id="view-settings" class="hidden">
+      <h1 class="page-title">全局辅助设置 (Settings)</h1>
+      <p class="page-subtitle">所有设置自动保存在本地浏览器中。</p>
+
+      <div class="card">
+        <h2 class="card-title">视觉设置 (Visual settings)</h2>
+        <div class="setting-row">
+          <div>
+            <strong>Dark mode (深色模式)</strong>
+            <div class="setting-desc">切换界面的深色/浅色主题。</div>
+          </div>
+          <label class="toggle-label"><input id="set-dark-mode" type="checkbox" /> 启用</label>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Timer size (计时器字号)</strong>
+            <div class="setting-desc">全屏练习时右上角倒计时的显示大小。</div>
+          </div>
+          <select id="set-timer-size" class="select-input">
+            <option value="small">Small (小)</option>
+            <option value="medium">Medium (中)</option>
+            <option value="large">Large (大)</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Keep screen awake (保持屏幕常亮)</strong>
+            <div class="setting-desc">练习过程中调用 Wake Lock API 防止设备息屏。</div>
+          </div>
+          <label class="toggle-label"><input id="set-wake-lock" type="checkbox" /> 启用</label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">声音设置 (Sound settings)</h2>
+        <div class="setting-row">
+          <div>
+            <strong>Play warning sounds when the pose timer gets low (低剩余时间警告音)</strong>
+            <div class="setting-desc">每张图最后 5 秒发出轻柔提示音，提醒收尾。</div>
+          </div>
+          <label class="toggle-label"><input id="set-sound-warning" type="checkbox" checked /> 启用</label>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Play a sound when switching poses (切图提示音)</strong>
+            <div class="setting-desc">切换下一张姿势或进入休息段时播放提示音（默认覆盖 3 分钟及以上的长姿势，也可设为全部）。</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <select id="set-sound-switch-mode" class="select-input">
+              <option value="long">仅 3 分钟以上长姿势</option>
+              <option value="all">每次切图都提示</option>
+              <option value="off">关闭</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">舒适度设置 (Comfort settings)</h2>
+        <div class="setting-row">
+          <div>
+            <strong>Avoid showing me nudity (全局屏蔽裸体内容)</strong>
+            <div class="setting-desc">开启后，所有练习会自动过滤掉标记为 Nude 的图片。</div>
+          </div>
+          <label class="toggle-label"><input id="set-avoid-nudity" type="checkbox" /> 启用</label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 全屏练习播放器 (ToolOverlay) ==================== -->
+  <div id="player-overlay" class="player-overlay hidden">
+    <div class="player-stage">
+      <img id="player-img" src="" alt="Practice reference" />
+      <div id="player-break-screen" class="player-break-screen hidden">
+        <h2 style="margin-top:0;">休息时间 (Break Time)</h2>
+        <p style="color:#c8d0dc;">活动一下手腕和肩颈，准备下一阶段的长时写生。</p>
+        <div id="break-clock" style="font-size:3rem; font-weight:800; margin:16px 0;">05:00</div>
+        <button id="btn-skip-break" class="player-btn">跳过休息，继续练习</button>
+      </div>
+
+      <div id="player-hud-top" class="player-hud-top">
+        <div id="player-credit" class="player-credit">Photo by Local</div>
+        <div id="player-timer-pill" class="player-timer-pill large">
+          <div id="player-segment-info" class="timer-sub">10 more of this length</div>
+          <div id="player-clock" class="timer-clock">00:30</div>
+        </div>
+      </div>
+
+      <button id="btn-show-toolbar" class="player-show-toolbar-fab hidden">显示工具栏 (H)</button>
+    </div>
+
+    <div id="player-toolbar" class="player-toolbar">
+      <button id="btn-prev-img" class="player-btn">◀ 上一张 (←)</button>
+      <button id="btn-pause-resume" class="player-btn">⏸ 暂停 (Space)</button>
+      <button id="btn-next-img" class="player-btn">下一张 (→) ▶</button>
+      <button id="btn-next-segment" class="player-btn hidden">⏭ 下一课程分段</button>
+      <button id="btn-hide-toolbar" class="player-btn">隐藏工具栏 (H)</button>
+      <button id="btn-stop-session" class="player-btn danger">■ 结束练习 (Esc)</button>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：自定义课程结构 ==================== -->
+  <div id="modal-custom-class" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>创建自定义课程结构 (Create Class Structure)</h3>
+        <button class="btn btn-sm" id="btn-close-custom-class">✕</button>
+      </div>
+      <div>
+        <label class="section-label" style="display:block; margin-top:0;">课程名称</label>
+        <input id="custom-class-name" type="text" class="input-inline" style="width:100%;" value="我的速写课程" />
+      </div>
+      <div class="section-label">分段列表</div>
+      <div id="custom-segments-container" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button id="btn-add-pose-seg" class="btn btn-sm">+ 添加练习段</button>
+        <button id="btn-add-break-seg" class="btn btn-sm">+ 添加休息段</button>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-custom-class" class="btn">取消</button>
+        <button id="btn-save-custom-class" class="btn btn-primary">保存并使用</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：结束练习二次确认 ==================== -->
+  <div id="modal-stop-confirm" class="modal-backdrop hidden">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <h3>End practice session</h3>
+      </div>
+      <p style="margin:0;">确定要结束本次速写练习吗？（计时已自动暂停）</p>
+      <div class="modal-actions">
+        <button id="btn-stop-cancel" class="btn">CANCEL (继续练习)</button>
+        <button id="btn-stop-yes" class="btn btn-danger">YES (确认结束)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：课后总结与图片回顾 ==================== -->
+  <div id="modal-summary" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>练习完成！Session Summary</h3>
+        <button id="btn-close-summary" class="btn btn-sm">✕</button>
+      </div>
+      <p id="summary-text" style="margin:0; font-weight:600;"></p>
+      <div id="summary-review-grid" class="review-grid"></div>
+      <div class="modal-actions">
+        <button id="btn-summary-done" class="btn btn-primary">返回主界面</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：单张图片快速打标 ==================== -->
+  <div id="modal-single-tag" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="single-tag-title">单张图片打标</h3>
+        <button id="btn-close-single-tag" class="btn btn-sm">✕</button>
+      </div>
+      <div style="display:grid; grid-template-columns: 260px 1fr; gap:18px; align-items:start;">
+        <div style="background:#14161a; border-radius:8px; overflow:hidden; text-align:center;">
+          <img id="single-tag-preview" src="" alt="" style="max-width:100%; max-height:360px; object-fit:contain;" />
+          <div id="single-tag-path" class="setting-desc" style="padding:6px; word-break:break-all; color:#b5becb;"></div>
+        </div>
+        <div>
+          <div class="section-label" style="margin-top:0;">着装 (Clothing)</div>
+          <div class="btn-group" id="single-clothing">
+            <button class="choice-btn" data-val="covered">Covered (着装)</button>
+            <button class="choice-btn" data-val="nude">Nude (裸体)</button>
+          </div>
+
+          <div class="section-label">性别 (Gender)</div>
+          <div class="btn-group" id="single-gender">
+            <button class="choice-btn" data-val="female">Female</button>
+            <button class="choice-btn" data-val="male">Male</button>
+            <button class="choice-btn" data-val="nonbinary">Non-binary</button>
+          </div>
+
+          <div class="section-label">年龄 (Age)</div>
+          <div class="btn-group" id="single-age">
+            <button class="choice-btn" data-val="adult">Adult</button>
+            <button class="choice-btn" data-val="teen">Teen</button>
+            <button class="choice-btn" data-val="child">Child</button>
+            <button class="choice-btn" data-val="baby">Baby</button>
+          </div>
+
+          <div class="section-label">摄影师 / 来源 (Credit)</div>
+          <input id="single-credit" type="text" class="input-inline" style="width:100%;" placeholder="例如: Photo by ..." />
+
+          <div class="section-label">精细标签 (Precision tags)</div>
+          <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <input id="single-custom-tag-input" type="text" class="input-inline" style="flex:1; min-width:0;" placeholder="输入自定义标签后回车或点新增..." />
+            <button id="btn-add-single-custom-tag" type="button" class="btn btn-sm">+ 新增</button>
+          </div>
+          <div id="single-tags-cloud" class="tag-cloud"></div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-single-save" class="btn">保存</button>
+        <button id="btn-single-save-next" class="btn btn-primary">保存并下一张 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：网页端压缩导入图片到 images/ ==================== -->
+  <div id="modal-compress" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>导入并压缩图片到仓库 images/</h3>
+        <button class="btn btn-sm" id="btn-close-compress">✕</button>
+      </div>
+      <p class="setting-desc" style="margin-top:0;">
+        浏览器会自动将原图等比缩放到长边 ≤ 1600px、转为 WebP（质量 82，剥离 EXIF），并直接写入已连接仓库的 <code>images/</code> 目录，同时按子目录名自动打标并更新 <code>manifest.json</code>。
+      </p>
+      <div class="section-label">归类子目录名（同时作为默认标签）</div>
+      <input id="compress-target-folder" type="text" class="input-inline" style="width:100%;" placeholder="例如：双人互动/强光影（若选文件夹导入且此处留空，则保留原文件夹结构）" />
+
+      <div class="section-label">选择要压缩的图片</div>
+      <div class="btn-group">
+        <label class="btn btn-primary" style="cursor:pointer;">
+          <span>选择多张图片文件</span>
+          <input id="input-compress-files" type="file" multiple accept="image/*" class="hidden" />
+        </label>
+        <label class="btn" style="cursor:pointer;">
+          <span>选择整个原图文件夹</span>
+          <input id="input-compress-dir" type="file" webkitdirectory multiple accept="image/*" class="hidden" />
+        </label>
+      </div>
+
+      <div id="compress-progress" class="setting-desc" style="margin-top:14px; font-weight:600;"></div>
+      <div class="modal-actions">
+        <button id="btn-done-compress" class="btn">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="presets.js"></script>
+  <script src="audio.js"></script>
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
