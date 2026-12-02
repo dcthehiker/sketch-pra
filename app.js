@@ -42,7 +42,8 @@
     settings: {
       darkMode: false,
       timerSize: "large",
-      wakeLock: false,
+      wakeLock: true,
+      wakeLockV2Defaulted: true,
       soundWarning: true,
       soundSwitchMode: "long",
       avoidNudity: false
@@ -66,7 +67,12 @@
       remainingMs: 0,
       lastWarnedSec: null,
       isTransitioning: false,
-      wakeLockSentinel: null
+      isCountingDown: false,
+      countdownCtrl: null,
+      wakeLockSentinel: null,
+      wakeLockVideo: null,
+      wakeLockStream: null,
+      wakeLockDrawTimer: null
     },
 
     singleTagTarget: null
@@ -130,7 +136,15 @@
   function loadSettings() {
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
-      if (raw) Object.assign(state.settings, JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        Object.assign(state.settings, parsed);
+        if (!parsed.wakeLockV2Defaulted) {
+          state.settings.wakeLock = true;
+          state.settings.wakeLockV2Defaulted = true;
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+        }
+      }
     } catch (_) {}
     try {
       const cc = localStorage.getItem(CUSTOM_CLASSES_KEY);
@@ -148,6 +162,7 @@
   }
 
   function saveSettings() {
+    state.settings.wakeLockV2Defaulted = true;
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
     applySettingsToUI();
     updateMatchCount();
@@ -681,6 +696,181 @@
     } catch (_) {}
   }
 
+  async function acquireWakeLock(sid) {
+    const p = state.player;
+    if (!state.settings.wakeLock || !p.active || p.sessionId !== sid) return;
+
+    if ("wakeLock" in navigator) {
+      try {
+        const sentinel = await navigator.wakeLock.request("screen");
+        if (!p.active || p.sessionId !== sid) {
+          sentinel.release().catch(() => {});
+          return;
+        }
+        p.wakeLockSentinel = sentinel;
+        sentinel.addEventListener("release", () => {
+          if (p.wakeLockSentinel === sentinel) {
+            p.wakeLockSentinel = null;
+          }
+        });
+        return;
+      } catch (_) {
+        // Wake Lock API 失败或受限，降级到静音视频保活
+      }
+    }
+    startSilentVideoWakeLock();
+  }
+
+  function startSilentVideoWakeLock() {
+    const p = state.player;
+    if (!p.active || !state.settings.wakeLock || p.wakeLockVideo) return;
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2;
+      canvas.height = 2;
+      const ctx = canvas.getContext("2d");
+      if (!ctx || typeof canvas.captureStream !== "function") return;
+
+      let toggle = false;
+      const drawFrame = () => {
+        toggle = !toggle;
+        ctx.fillStyle = toggle ? "#000000" : "#010101";
+        ctx.fillRect(0, 0, 2, 2);
+      };
+      drawFrame();
+
+      const stream = canvas.captureStream(1);
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      video.srcObject = stream;
+      video.setAttribute("aria-hidden", "true");
+      video.style.cssText =
+        "position:fixed;width:2px;height:2px;opacity:0.01;pointer-events:none;bottom:0;right:0;z-index:-1;";
+      document.body.appendChild(video);
+
+      p.wakeLockVideo = video;
+      p.wakeLockStream = stream;
+      p.wakeLockDrawTimer = setInterval(drawFrame, 1000);
+      video.play().catch(() => {});
+    } catch (_) {}
+  }
+
+  function releaseWakeLock() {
+    const p = state.player;
+    if (p.wakeLockSentinel) {
+      p.wakeLockSentinel.release().catch(() => {});
+      p.wakeLockSentinel = null;
+    }
+    if (p.wakeLockDrawTimer) {
+      clearInterval(p.wakeLockDrawTimer);
+      p.wakeLockDrawTimer = null;
+    }
+    if (p.wakeLockStream) {
+      p.wakeLockStream.getTracks().forEach((t) => {
+        try { t.stop(); } catch (_) {}
+      });
+      p.wakeLockStream = null;
+    }
+    if (p.wakeLockVideo) {
+      try {
+        p.wakeLockVideo.pause();
+        p.wakeLockVideo.srcObject = null;
+        p.wakeLockVideo.remove();
+      } catch (_) {}
+      p.wakeLockVideo = null;
+    }
+  }
+
+  function setCountdownButtonsDisabled(disabled) {
+    $("btn-prev-img").disabled = disabled;
+    $("btn-pause-resume").disabled = disabled;
+    $("btn-next-img").disabled = disabled;
+    $("btn-next-segment").disabled = disabled;
+  }
+
+  function runPrePracticeCountdown(seconds, sid) {
+    const p = state.player;
+    $("player-img").classList.add("hidden");
+    $("player-img").removeAttribute("src");
+    $("player-break-screen").classList.add("hidden");
+    $("player-hud-top").classList.add("hidden");
+    $("player-countdown-screen").classList.remove("hidden");
+    setCountdownButtonsDisabled(true);
+
+    // 倒计时期间提前预加载第一张参考图，倒数结束即刻无缝显示
+    if (p.segments[0] && p.segments[0].type === "pose" && p.pool[0]) {
+      ensureItemUrl(p.pool[0]).catch(() => {});
+    }
+
+    return new Promise((resolve) => {
+      let remainingMs = seconds * 1000;
+      let endAt = Date.now() + remainingMs;
+      let lastShownSec = null;
+      let timerId = null;
+
+      const cleanup = (result) => {
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        p.countdownCtrl = null;
+        $("player-countdown-screen").classList.add("hidden");
+        $("player-hud-top").classList.remove("hidden");
+        setCountdownButtonsDisabled(false);
+        resolve(result);
+      };
+
+      const renderTick = (sec) => {
+        if (sec === lastShownSec) return;
+        lastShownSec = sec;
+        const numEl = $("countdown-number");
+        numEl.textContent = String(sec);
+        numEl.classList.remove("pop");
+        void numEl.offsetWidth;
+        numEl.classList.add("pop");
+        if (state.settings.soundWarning) {
+          window.AppAudio.playWarningTick();
+        }
+      };
+
+      p.countdownCtrl = {
+        skip() {
+          cleanup(true);
+        },
+        cancel() {
+          cleanup(false);
+        },
+        setPaused(paused) {
+          if (paused) {
+            remainingMs = Math.max(0, endAt - Date.now());
+          } else {
+            endAt = Date.now() + remainingMs;
+          }
+        }
+      };
+
+      renderTick(seconds);
+
+      timerId = setInterval(() => {
+        if (!p.active || p.sessionId !== sid) {
+          cleanup(false);
+          return;
+        }
+        if (p.paused) return;
+
+        const leftMs = endAt - Date.now();
+        if (leftMs <= 0) {
+          cleanup(true);
+          return;
+        }
+        const secLeft = Math.ceil(leftMs / 1000);
+        renderTick(secLeft);
+      }, 100);
+    });
+  }
+
   async function startSession() {
     const matched = getFilteredImages();
     if (!matched.length) return;
@@ -690,10 +880,12 @@
     const p = state.player;
     stopPlayerTicker();
     window.AppAudio.stopAll();
+    releaseWakeLock();
     const sid = ++p.sessionId;
     p.active = true;
     p.paused = false;
     p.isTransitioning = false;
+    p.isCountingDown = true;
     p.toolbarHidden = false;
     p.segments = buildSessionSegments();
     p.segIdx = 0;
@@ -708,17 +900,13 @@
     $("btn-next-segment").classList.toggle("hidden", state.timing.mode !== "class");
     $("player-overlay").classList.remove("hidden");
 
-    if (state.settings.wakeLock && "wakeLock" in navigator) {
-      try {
-        const sentinel = await navigator.wakeLock.request("screen");
-        if (!p.active || p.sessionId !== sid) {
-          sentinel.release().catch(() => {});
-          return;
-        }
-        p.wakeLockSentinel = sentinel;
-      } catch (_) {}
-    }
+    await acquireWakeLock(sid);
+    if (!p.active || p.sessionId !== sid) return;
 
+    const completed = await runPrePracticeCountdown(3, sid);
+    if (!completed || !p.active || p.sessionId !== sid) return;
+
+    p.isCountingDown = false;
     await enterCurrentSegmentPose(true);
     if (!p.active || p.sessionId !== sid) return;
     startPlayerTicker();
@@ -936,6 +1124,10 @@
     const p = state.player;
     if (p.paused === paused) return;
     p.paused = paused;
+    if (p.isCountingDown && p.countdownCtrl) {
+      p.countdownCtrl.setPaused(paused);
+      return;
+    }
     if (paused) {
       p.remainingMs = Math.max(0, p.poseEndAt - Date.now());
       p.remainingSec = Math.max(0, Math.ceil(p.remainingMs / 1000));
@@ -966,13 +1158,17 @@
     const p = state.player;
     p.active = false;
     p.isTransitioning = false;
+    p.isCountingDown = false;
     p.sessionId += 1;
+    if (p.countdownCtrl) {
+      p.countdownCtrl.cancel();
+    }
     stopPlayerTicker();
     window.AppAudio.stopAll();
-    if (p.wakeLockSentinel) {
-      p.wakeLockSentinel.release().catch(() => {});
-      p.wakeLockSentinel = null;
-    }
+    releaseWakeLock();
+    $("player-countdown-screen").classList.add("hidden");
+    $("player-hud-top").classList.remove("hidden");
+    setCountdownButtonsDisabled(false);
     $("modal-stop-confirm").classList.add("hidden");
     $("player-overlay").classList.add("hidden");
     showSessionSummary();
@@ -1513,6 +1709,9 @@
     $("btn-pause-resume").addEventListener("click", togglePause);
     $("btn-next-segment").addEventListener("click", goNextSegment);
     $("btn-skip-break").addEventListener("click", goNextSegment);
+    $("btn-skip-countdown").addEventListener("click", () => {
+      if (state.player.countdownCtrl) state.player.countdownCtrl.skip();
+    });
     $("btn-hide-toolbar").addEventListener("click", () => toggleToolbar(true));
     $("btn-show-toolbar").addEventListener("click", () => toggleToolbar(false));
     $("btn-stop-session").addEventListener("click", requestStopSession);
@@ -1524,10 +1723,30 @@
     $("btn-close-summary").addEventListener("click", () => $("modal-summary").classList.add("hidden"));
     $("btn-summary-done").addEventListener("click", () => $("modal-summary").classList.add("hidden"));
 
+    // 页面重新可见时自动恢复 Wake Lock，防止切屏返回后系统重新息屏
+    document.addEventListener("visibilitychange", () => {
+      if (
+        document.visibilityState === "visible" &&
+        state.player.active &&
+        state.settings.wakeLock &&
+        !state.player.wakeLockSentinel
+      ) {
+        acquireWakeLock(state.player.sessionId);
+      }
+    });
+
     // 键盘快捷键
     document.addEventListener("keydown", (e) => {
       if (!state.player.active) return;
       if (!$("modal-stop-confirm").classList.contains("hidden")) return;
+      if (state.player.isCountingDown) {
+        if (e.key === "h" || e.key === "H") {
+          toggleToolbar();
+        } else if (e.code === "Escape") {
+          requestStopSession();
+        }
+        return;
+      }
       if (e.code === "Space") {
         e.preventDefault();
         togglePause();

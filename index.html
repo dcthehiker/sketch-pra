@@ -284,9 +284,9 @@
         <div class="setting-row">
           <div>
             <strong>Keep screen awake (保持屏幕常亮)</strong>
-            <div class="setting-desc">练习过程中调用 Wake Lock API 防止设备息屏。</div>
+            <div class="setting-desc">练习过程中防止设备息屏或触发屏保（默认开启）。</div>
           </div>
-          <label class="toggle-label"><input id="set-wake-lock" type="checkbox" /> 启用</label>
+          <label class="toggle-label"><input id="set-wake-lock" type="checkbox" checked /> 启用</label>
         </div>
       </div>
 
@@ -336,6 +336,13 @@
         <p style="color:#c8d0dc;">活动一下手腕和肩颈，准备下一阶段的长时写生。</p>
         <div id="break-clock" style="font-size:3rem; font-weight:800; margin:16px 0;">05:00</div>
         <button id="btn-skip-break" class="player-btn">跳过休息，继续练习</button>
+      </div>
+
+      <div id="player-countdown-screen" class="player-countdown-screen hidden">
+        <div class="countdown-label">准备开始练习</div>
+        <div id="countdown-number" class="countdown-number">3</div>
+        <div class="countdown-hint">调整坐姿与画笔，练习即将开始</div>
+        <button id="btn-skip-countdown" class="player-btn">跳过倒数，立即开始</button>
       </div>
 
       <div id="player-hud-top" class="player-hud-top">

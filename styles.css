@@ -614,6 +614,50 @@ button, input, select {
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
+.player-countdown-screen {
+  text-align: center;
+  max-width: 440px;
+  padding: 36px 40px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.countdown-label {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #d6dce5;
+  letter-spacing: 0.04em;
+}
+
+.countdown-number {
+  font-size: 6rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0;
+}
+
+.countdown-number.pop {
+  animation: countdown-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes countdown-pop {
+  0% { transform: scale(1.28); opacity: 0.65; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.countdown-hint {
+  font-size: 0.92rem;
+  color: #a9b3c1;
+  margin-bottom: 6px;
+}
+
 .player-hud-top {
   position: absolute;
   top: 14px;
@@ -705,8 +749,13 @@ button, input, select {
   font-weight: 600;
 }
 
-.player-btn:hover {
+.player-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.2);
+}
+
+.player-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .player-btn.danger {
