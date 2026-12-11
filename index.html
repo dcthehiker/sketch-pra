@@ -75,8 +75,14 @@
         </button>
         <div id="precision-panel" class="precision-panel hidden">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px; flex-wrap:wrap;">
-            <span class="setting-desc">单击标签：<b>蓝色=必须包含</b> → 再次点击：<b>红色=排除</b> → 再次点击：取消</span>
-            <button type="button" id="btn-clear-precision" class="btn btn-sm">清空精细标签</button>
+            <span class="setting-desc">单击标签：<b>蓝色=包含</b> → 再次点击：<b>红色=排除</b> → 再次点击：取消</span>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div class="btn-group" id="filter-include-mode" title="多个蓝色标签之间的组合关系">
+                <button type="button" class="choice-btn btn-sm active" data-val="and">全部满足 (且)</button>
+                <button type="button" class="choice-btn btn-sm" data-val="or">满足任一 (或)</button>
+              </div>
+              <button type="button" id="btn-clear-precision" class="btn btn-sm">清空精细标签</button>
+            </div>
           </div>
           <div id="precision-tag-cloud" class="tag-cloud"></div>
         </div>

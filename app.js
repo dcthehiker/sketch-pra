@@ -26,6 +26,7 @@
       ages: new Set(["baby", "child", "teen", "adult"]),
       orientation: "any",
       includeTags: new Set(),
+      includeMode: "and",
       excludeTags: new Set()
     },
 
@@ -434,8 +435,12 @@
       if (f.orientation !== "any" && item.orientation !== "unknown" && item.orientation !== f.orientation) return false;
 
       if (f.includeTags.size > 0) {
-        const hasAll = [...f.includeTags].every((t) => item.taxonomies.includes(t));
-        if (!hasAll) return false;
+        const includeList = [...f.includeTags];
+        const matchedInclude =
+          f.includeMode === "or"
+            ? includeList.some((t) => item.taxonomies.includes(t))
+            : includeList.every((t) => item.taxonomies.includes(t));
+        if (!matchedInclude) return false;
       }
       if (f.excludeTags.size > 0) {
         const hasAnyExcluded = [...f.excludeTags].some((t) => item.taxonomies.includes(t));
@@ -628,6 +633,7 @@
         ages: [...state.filters.ages],
         orientation: state.filters.orientation,
         includeTags: [...state.filters.includeTags],
+        includeMode: state.filters.includeMode,
         excludeTags: [...state.filters.excludeTags],
         timingMode: state.timing.mode,
         stdDur: checkedDur ? checkedDur.value : "30",
@@ -667,6 +673,10 @@
         syncButtonGroup("#filter-orientation", cfg.orientation);
       }
       if (Array.isArray(cfg.includeTags)) state.filters.includeTags = new Set(cfg.includeTags);
+      if (cfg.includeMode === "or" || cfg.includeMode === "and") {
+        state.filters.includeMode = cfg.includeMode;
+        syncButtonGroup("#filter-include-mode", state.filters.includeMode);
+      }
       if (Array.isArray(cfg.excludeTags)) state.filters.excludeTags = new Set(cfg.excludeTags);
 
       if (cfg.timingMode) {
@@ -1652,10 +1662,17 @@
       });
     });
 
-    // 精细分类展开/清空
+    // 精细分类展开/包含模式/清空
     $("btn-toggle-precision").addEventListener("click", () => {
       const hidden = $("precision-panel").classList.toggle("hidden");
       $("precision-arrow").textContent = hidden ? "展开 ▼" : "收起 ▲";
+    });
+    document.querySelectorAll("#filter-include-mode .choice-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.filters.includeMode = btn.dataset.val === "or" ? "or" : "and";
+        syncButtonGroup("#filter-include-mode", state.filters.includeMode);
+        updateMatchCount();
+      });
     });
     $("btn-clear-precision").addEventListener("click", () => {
       state.filters.includeTags.clear();

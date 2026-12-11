@@ -209,6 +209,11 @@ button, input, select {
   color: #fff;
 }
 
+.choice-btn.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
 .choice-btn.disabled,
 .choice-btn:disabled {
   opacity: 0.45;
