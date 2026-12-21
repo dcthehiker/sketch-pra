@@ -6,6 +6,7 @@
   const CUSTOM_CLASSES_KEY = "sketch_pra_custom_classes_v1";
   const CUSTOM_TAGS_KEY = "sketch_pra_custom_tags_v1";
   const LAST_CONFIG_KEY = "sketch_pra_last_config_v1";
+  const SAVED_PRESETS_KEY = "sketch_pra_saved_presets_v1";
   const LAST_IMPORT_KEY = "sketch_pra_last_import_v1";
 
   const state = {
@@ -40,6 +41,7 @@
     },
 
     customClasses: [],
+    savedPresets: [],
     settings: {
       darkMode: false,
       timerSize: "large",
@@ -457,6 +459,10 @@
     badge.classList.toggle("empty", matched === 0);
     $("btn-start-session").disabled = matched === 0;
     $("btn-quick-start").disabled = matched === 0;
+    const hasLib = state.library.length > 0;
+    document.querySelectorAll(".preset-launch-btn").forEach((btn) => {
+      btn.disabled = !hasLib;
+    });
   }
 
   function syncButtonGroup(containerSelector, activeVal) {
@@ -623,28 +629,85 @@
     }
   }
 
+  function collectCurrentConfig() {
+    const checkedDur = document.querySelector('input[name="std-dur"]:checked');
+    const countMode = document.querySelector('input[name="std-count-mode"]:checked');
+    return {
+      clothing: state.filters.clothing,
+      gender: state.filters.gender,
+      ages: [...state.filters.ages],
+      orientation: state.filters.orientation,
+      includeTags: [...state.filters.includeTags],
+      includeMode: state.filters.includeMode,
+      excludeTags: [...state.filters.excludeTags],
+      timingMode: state.timing.mode,
+      stdDur: checkedDur ? checkedDur.value : "30",
+      stdCustomVal: $("std-custom-val").value,
+      stdCustomUnit: $("std-custom-unit").value,
+      stdCountMode: countMode ? countMode.value : "unlimited",
+      stdCountVal: $("std-count-val").value,
+      shuffle: state.timing.shuffle,
+      classPresetId: state.timing.classPresetId
+    };
+  }
+
+  function applySessionConfig(cfg) {
+    if (!cfg || typeof cfg !== "object") return;
+    if (cfg.clothing) {
+      state.filters.clothing = state.settings.avoidNudity && cfg.clothing === "nude" ? "covered" : cfg.clothing;
+      syncButtonGroup("#filter-clothing", state.filters.clothing);
+    }
+    if (cfg.gender) {
+      state.filters.gender = cfg.gender;
+      syncButtonGroup("#filter-gender", cfg.gender);
+    }
+    if (Array.isArray(cfg.ages)) {
+      state.filters.ages = new Set(cfg.ages);
+      document.querySelectorAll('#filter-ages input[type="checkbox"]').forEach((cb) => {
+        cb.checked = state.filters.ages.has(cb.value);
+      });
+      $("btn-age-all").classList.toggle("active", state.filters.ages.size === 4);
+    }
+    if (cfg.orientation) {
+      state.filters.orientation = cfg.orientation;
+      syncButtonGroup("#filter-orientation", cfg.orientation);
+    }
+    if (Array.isArray(cfg.includeTags)) state.filters.includeTags = new Set(cfg.includeTags);
+    if (cfg.includeMode === "or" || cfg.includeMode === "and") {
+      state.filters.includeMode = cfg.includeMode;
+      syncButtonGroup("#filter-include-mode", state.filters.includeMode);
+    }
+    if (Array.isArray(cfg.excludeTags)) state.filters.excludeTags = new Set(cfg.excludeTags);
+
+    if (cfg.timingMode) {
+      state.timing.mode = cfg.timingMode;
+      document.querySelectorAll("#timing-mode-switch .choice-btn").forEach((b) =>
+        b.classList.toggle("active", b.dataset.mode === state.timing.mode)
+      );
+      $("panel-standard-timing").classList.toggle("hidden", state.timing.mode !== "standard");
+      $("panel-class-timing").classList.toggle("hidden", state.timing.mode !== "class");
+    }
+    if (cfg.stdDur) {
+      const r = document.querySelector(`input[name="std-dur"][value="${cfg.stdDur}"]`);
+      if (r) r.checked = true;
+    }
+    if (cfg.stdCustomVal) $("std-custom-val").value = cfg.stdCustomVal;
+    if (cfg.stdCustomUnit) $("std-custom-unit").value = cfg.stdCustomUnit;
+    if (cfg.stdCountMode) {
+      const cm = document.querySelector(`input[name="std-count-mode"][value="${cfg.stdCountMode}"]`);
+      if (cm) cm.checked = true;
+    }
+    if (cfg.stdCountVal) $("std-count-val").value = cfg.stdCountVal;
+    if (typeof cfg.shuffle === "boolean") {
+      state.timing.shuffle = cfg.shuffle;
+      $("opt-shuffle").checked = cfg.shuffle;
+    }
+    if (cfg.classPresetId) state.timing.classPresetId = cfg.classPresetId;
+  }
+
   function saveLastSessionConfig() {
     try {
-      const checkedDur = document.querySelector('input[name="std-dur"]:checked');
-      const countMode = document.querySelector('input[name="std-count-mode"]:checked');
-      const cfg = {
-        clothing: state.filters.clothing,
-        gender: state.filters.gender,
-        ages: [...state.filters.ages],
-        orientation: state.filters.orientation,
-        includeTags: [...state.filters.includeTags],
-        includeMode: state.filters.includeMode,
-        excludeTags: [...state.filters.excludeTags],
-        timingMode: state.timing.mode,
-        stdDur: checkedDur ? checkedDur.value : "30",
-        stdCustomVal: $("std-custom-val").value,
-        stdCustomUnit: $("std-custom-unit").value,
-        stdCountMode: countMode ? countMode.value : "unlimited",
-        stdCountVal: $("std-count-val").value,
-        shuffle: state.timing.shuffle,
-        classPresetId: state.timing.classPresetId
-      };
-      localStorage.setItem(LAST_CONFIG_KEY, JSON.stringify(cfg));
+      localStorage.setItem(LAST_CONFIG_KEY, JSON.stringify(collectCurrentConfig()));
     } catch (_) {}
   }
 
@@ -652,58 +715,145 @@
     try {
       const raw = localStorage.getItem(LAST_CONFIG_KEY);
       if (!raw) return;
-      const cfg = JSON.parse(raw);
-      if (cfg.clothing) {
-        state.filters.clothing = state.settings.avoidNudity && cfg.clothing === "nude" ? "covered" : cfg.clothing;
-        syncButtonGroup("#filter-clothing", state.filters.clothing);
-      }
-      if (cfg.gender) {
-        state.filters.gender = cfg.gender;
-        syncButtonGroup("#filter-gender", cfg.gender);
-      }
-      if (Array.isArray(cfg.ages)) {
-        state.filters.ages = new Set(cfg.ages);
-        document.querySelectorAll('#filter-ages input[type="checkbox"]').forEach((cb) => {
-          cb.checked = state.filters.ages.has(cb.value);
-        });
-        $("btn-age-all").classList.toggle("active", state.filters.ages.size === 4);
-      }
-      if (cfg.orientation) {
-        state.filters.orientation = cfg.orientation;
-        syncButtonGroup("#filter-orientation", cfg.orientation);
-      }
-      if (Array.isArray(cfg.includeTags)) state.filters.includeTags = new Set(cfg.includeTags);
-      if (cfg.includeMode === "or" || cfg.includeMode === "and") {
-        state.filters.includeMode = cfg.includeMode;
-        syncButtonGroup("#filter-include-mode", state.filters.includeMode);
-      }
-      if (Array.isArray(cfg.excludeTags)) state.filters.excludeTags = new Set(cfg.excludeTags);
-
-      if (cfg.timingMode) {
-        state.timing.mode = cfg.timingMode;
-        document.querySelectorAll("#timing-mode-switch .choice-btn").forEach((b) =>
-          b.classList.toggle("active", b.dataset.mode === state.timing.mode)
-        );
-        $("panel-standard-timing").classList.toggle("hidden", state.timing.mode !== "standard");
-        $("panel-class-timing").classList.toggle("hidden", state.timing.mode !== "class");
-      }
-      if (cfg.stdDur) {
-        const r = document.querySelector(`input[name="std-dur"][value="${cfg.stdDur}"]`);
-        if (r) r.checked = true;
-      }
-      if (cfg.stdCustomVal) $("std-custom-val").value = cfg.stdCustomVal;
-      if (cfg.stdCustomUnit) $("std-custom-unit").value = cfg.stdCustomUnit;
-      if (cfg.stdCountMode) {
-        const cm = document.querySelector(`input[name="std-count-mode"][value="${cfg.stdCountMode}"]`);
-        if (cm) cm.checked = true;
-      }
-      if (cfg.stdCountVal) $("std-count-val").value = cfg.stdCountVal;
-      if (typeof cfg.shuffle === "boolean") {
-        state.timing.shuffle = cfg.shuffle;
-        $("opt-shuffle").checked = cfg.shuffle;
-      }
-      if (cfg.classPresetId) state.timing.classPresetId = cfg.classPresetId;
+      applySessionConfig(JSON.parse(raw));
     } catch (_) {}
+  }
+
+  // ==================== 快捷启动配置预设 ====================
+  function formatConfigSummary(cfg) {
+    if (!cfg) return "";
+    const clothingMap = { all: "全部着装", nude: "仅裸体", covered: "仅着装" };
+    const genderMap = { all: "全部性别", female: "女性", male: "男性", nonbinary: "非二元" };
+    const parts = [
+      clothingMap[cfg.clothing] || "全部着装",
+      genderMap[cfg.gender] || "全部性别"
+    ];
+    if (cfg.orientation === "portrait") parts.push("竖屏");
+    else if (cfg.orientation === "landscape") parts.push("横屏");
+
+    if (cfg.timingMode === "class") {
+      const preset = getAllClassPresets().find((p) => p.id === cfg.classPresetId);
+      parts.push(`课堂: ${preset ? preset.label : cfg.classPresetId}`);
+    } else {
+      let durSec = 30;
+      if (cfg.stdDur === "custom") {
+        durSec = (parseInt(cfg.stdCustomVal, 10) || 60) * (parseInt(cfg.stdCustomUnit, 10) || 1);
+      } else {
+        durSec = parseInt(cfg.stdDur, 10) || 30;
+      }
+      const countText = cfg.stdCountMode === "limited" ? `${cfg.stdCountVal}张` : "无限循环";
+      parts.push(`${formatDurationShort(durSec)} · ${countText}`);
+    }
+    if (Array.isArray(cfg.includeTags) && cfg.includeTags.length) {
+      parts.push(`含:${cfg.includeTags.join("/")}`);
+    }
+    if (Array.isArray(cfg.excludeTags) && cfg.excludeTags.length) {
+      parts.push(`排:${cfg.excludeTags.join("/")}`);
+    }
+    return parts.join(" | ");
+  }
+
+  function loadSavedPresets() {
+    try {
+      const raw = localStorage.getItem(SAVED_PRESETS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) state.savedPresets = parsed;
+      }
+    } catch (_) {}
+  }
+
+  function persistSavedPresets() {
+    try {
+      localStorage.setItem(SAVED_PRESETS_KEY, JSON.stringify(state.savedPresets));
+    } catch (_) {}
+  }
+
+  function renderSavedPresets() {
+    const bar = $("saved-presets-bar");
+    if (!bar) return;
+    bar.innerHTML = "";
+    const hasLib = state.library.length > 0;
+    for (const preset of state.savedPresets) {
+      const chip = document.createElement("div");
+      chip.className = "preset-chip";
+
+      const launchBtn = document.createElement("button");
+      launchBtn.type = "button";
+      launchBtn.className = "preset-launch-btn";
+      launchBtn.disabled = !hasLib;
+      launchBtn.textContent = preset.name;
+      launchBtn.title = `点击立即开始：${formatConfigSummary(preset.config)}`;
+      launchBtn.addEventListener("click", () => {
+        applySessionConfig(preset.config);
+        renderPrecisionTagCloud();
+        renderClassPresets();
+        updateMatchCount();
+        const matched = getFilteredImages().length;
+        if (matched === 0) {
+          alert(`配置「${preset.name}」当前没有匹配的图片（0 张），已为你切换筛选条件，请调整后再开始。`);
+          return;
+        }
+        startSession();
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "preset-delete-btn";
+      delBtn.textContent = "✕";
+      delBtn.title = `删除快捷配置「${preset.name}」`;
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!confirm(`确定要删除快捷配置「${preset.name}」吗？`)) return;
+        state.savedPresets = state.savedPresets.filter((p) => p.id !== preset.id);
+        persistSavedPresets();
+        renderSavedPresets();
+      });
+
+      chip.appendChild(launchBtn);
+      chip.appendChild(delBtn);
+      bar.appendChild(chip);
+    }
+  }
+
+  function openSavePresetModal() {
+    const input = $("save-preset-name");
+    const err = $("save-preset-error");
+    err.classList.add("hidden");
+    err.textContent = "";
+    input.value = "";
+    $("save-preset-summary").textContent = `当前配置：${formatConfigSummary(collectCurrentConfig())}`;
+    $("modal-save-preset").classList.remove("hidden");
+    setTimeout(() => input.focus(), 30);
+  }
+
+  function confirmSavePreset() {
+    const input = $("save-preset-name");
+    const err = $("save-preset-error");
+    const name = input.value.trim();
+    if (!name) {
+      err.textContent = "请输入按钮名称。";
+      err.classList.remove("hidden");
+      input.focus();
+      return;
+    }
+    const existingIdx = state.savedPresets.findIndex((p) => p.name === name);
+    const config = collectCurrentConfig();
+    if (existingIdx >= 0) {
+      if (!confirm(`已存在同名快捷配置「${name}」，是否用当前配置覆盖？`)) return;
+      state.savedPresets[existingIdx].config = config;
+      state.savedPresets[existingIdx].createdAt = Date.now();
+    } else {
+      state.savedPresets.push({
+        id: "preset_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        name,
+        config,
+        createdAt: Date.now()
+      });
+    }
+    persistSavedPresets();
+    renderSavedPresets();
+    $("modal-save-preset").classList.add("hidden");
   }
 
   async function acquireWakeLock(sid) {
@@ -1718,9 +1868,21 @@
       $("modal-custom-class").classList.add("hidden");
     });
 
-    // 启动练习 & 播放器控制
+    // 启动练习 & 快捷配置 & 播放器控制
     $("btn-start-session").addEventListener("click", startSession);
     $("btn-quick-start").addEventListener("click", startSession);
+    $("btn-save-preset").addEventListener("click", openSavePresetModal);
+    $("btn-close-save-preset").addEventListener("click", () => $("modal-save-preset").classList.add("hidden"));
+    $("btn-cancel-save-preset").addEventListener("click", () => $("modal-save-preset").classList.add("hidden"));
+    $("btn-confirm-save-preset").addEventListener("click", confirmSavePreset);
+    $("save-preset-name").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        confirmSavePreset();
+      } else if (e.key === "Escape") {
+        $("modal-save-preset").classList.add("hidden");
+      }
+    });
     $("btn-prev-img").addEventListener("click", goPrevImage);
     $("btn-next-img").addEventListener("click", advanceToNextPose);
     $("btn-pause-resume").addEventListener("click", togglePause);
@@ -1977,9 +2139,11 @@
 
   // ==================== 初始化 ====================
   loadSettings();
+  loadSavedPresets();
   loadLastSessionConfig();
   renderPrecisionTagCloud();
   renderClassPresets();
+  renderSavedPresets();
   renderBatchTagsCloud();
   bindEvents();
   initDirectoryReconnect();

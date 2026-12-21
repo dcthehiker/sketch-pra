@@ -400,6 +400,86 @@ button, input, select {
   border-top: 1px solid var(--border);
 }
 
+.start-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.quick-start-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.saved-presets-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.preset-chip {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: #fff;
+  overflow: hidden;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.preset-chip:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.preset-launch-btn {
+  border: none;
+  background: transparent;
+  color: #fff;
+  padding: 9px 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.15s;
+}
+
+.preset-launch-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.preset-launch-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.preset-delete-btn {
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  padding: 0 9px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.preset-delete-btn:hover {
+  background: rgba(0, 0, 0, 0.18);
+  color: #fff;
+}
+
 .match-badge {
   display: inline-flex;
   align-items: center;
